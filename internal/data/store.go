@@ -54,8 +54,11 @@ type GameMap struct {
 // Варианты карт, у которых своей SVG нет.
 var aliases = map[string]string{
 	"night-factory":        "factory",
+	"infected-factory":     "factory",
 	"ground-zero-21":       "ground-zero",
 	"ground-zero-tutorial": "ground-zero",
+	"the-lab-dark":         "the-lab",
+	"infected-lab":         "the-lab",
 }
 
 // Store — данные одного режима из снимка. Файлы снимка: maps.json, {mode}_maps.json,
@@ -178,18 +181,19 @@ func (s *Store) MapDef(normalizedName string) (mapgeo.MapDef, bool) {
 	return d, ok
 }
 
-// SVGDefs — все SVG-карты из maps.json, каждая один раз (для снимка данных).
+// SVGDefs — все карты из maps.json, каждая один раз, по SVGName (для снимка данных: SVG
+// скачать или склеить из тайлов).
 func (s *Store) SVGDefs() []mapgeo.MapDef {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	seen, out := map[string]bool{}, []mapgeo.MapDef{}
 	for _, d := range s.defs {
-		if !seen[d.SVGPath] {
-			seen[d.SVGPath] = true
+		if n := SVGName(d); !seen[n] {
+			seen[n] = true
 			out = append(out, d)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].SVGPath < out[j].SVGPath })
+	sort.Slice(out, func(i, j int) bool { return SVGName(out[i]) < SVGName(out[j]) })
 	return out
 }
 
@@ -219,8 +223,11 @@ func (s *Store) SVG(def mapgeo.MapDef) (string, error) {
 	return string(b), err
 }
 
-// SVGName — путь SVG-карты в снимке.
+// SVGName — путь SVG-карты в снимке; у карты из тайлов — по её ключу.
 func SVGName(def mapgeo.MapDef) string {
+	if def.SVGPath == "" {
+		return "svg/" + def.Key + ".svg"
+	}
 	return "svg/" + path.Base(def.SVGPath)
 }
 
@@ -235,10 +242,15 @@ type rawDef struct {
 	SVGBounds          *[2][2]float64 `json:"svgBounds"`
 	SVGPath            string         `json:"svgPath"`
 	SVGLayer           string         `json:"svgLayer"`
+	TilePath           string         `json:"tilePath"`
+	TileSize           int            `json:"tileSize"`
+	MinZoom            int            `json:"minZoom"`
+	MaxZoom            int            `json:"maxZoom"`
 	Labels             []rawLabel     `json:"labels"`
 	Layers             []struct {
 		Name     string `json:"name"`
 		SVGLayer string `json:"svgLayer"`
+		TilePath string `json:"tilePath"`
 		Extents  []struct {
 			Height [2]float64        `json:"height"`
 			Bounds []json.RawMessage `json:"bounds"` // [[x,z],[x,z],"имя"]
@@ -261,7 +273,8 @@ func parseDefs(src fs.FS, name string) (map[string]mapgeo.MapDef, map[string][]L
 	out, labels := map[string]mapgeo.MapDef{}, map[string][]Label{}
 	for _, m := range raw {
 		for _, d := range m.Maps {
-			if d.Projection != "interactive" || d.SVGPath == "" {
+			// карта без SVG (Лаборатория) берётся тайлами: её SVG склеивает scripts/seed
+			if d.Projection != "interactive" || d.SVGPath == "" && d.TilePath == "" {
 				continue
 			}
 			out[m.NormalizedName] = toDef(d)
@@ -276,9 +289,16 @@ func toDef(d rawDef) mapgeo.MapDef {
 	md := mapgeo.MapDef{
 		Key: d.Key, Transform: d.Transform, CoordinateRotation: d.CoordinateRotation,
 		Bounds: d.Bounds, SVGBounds: d.SVGBounds, SVGPath: d.SVGPath, SVGLayer: d.SVGLayer,
+		TilePath: d.TilePath, TileSize: d.TileSize, MinZoom: d.MinZoom, MaxZoom: d.MaxZoom,
+	}
+	if md.TileSize == 0 {
+		md.TileSize = 256 // как в Leaflet
+	}
+	if md.SVGPath == "" && md.SVGLayer == "" {
+		md.SVGLayer = "tile:base" // группа базового слоя в склеенной SVG
 	}
 	for _, l := range d.Layers {
-		layer := mapgeo.Layer{Name: l.Name, SVGLayer: l.SVGLayer}
+		layer := mapgeo.Layer{Name: l.Name, SVGLayer: l.SVGLayer, TilePath: l.TilePath}
 		if layer.SVGLayer == "" {
 			// этаж есть только тайлами: id, которого нет в SVG, — фронтенд покажет базовый слой
 			layer.SVGLayer = "tile:" + l.Name
@@ -297,6 +317,13 @@ func toDef(d rawDef) mapgeo.MapDef {
 				ext.Bounds = append(ext.Bounds, [2][2]float64{a, c})
 			}
 			layer.Extents = append(layer.Extents, ext)
+		}
+		if l.SVGLayer == "" && md.TilePath != "" && l.TilePath == md.TilePath && md.BaseFloor == nil {
+			// этаж с тайлами базы (палуба Ледокола) — сама база: его высоты достаются ей, а
+			// имя и высоты — списку этажей
+			layer.SVGLayer = md.SVGLayer
+			md.BaseFloor = &layer
+			continue
 		}
 		md.Layers = append(md.Layers, layer)
 	}

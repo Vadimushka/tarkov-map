@@ -76,6 +76,48 @@ func (fakeSrc) MapDef(n string) (mapgeo.MapDef, bool) {
 	return mapgeo.MapDef{}, false
 }
 
+// deckSrc — Ледокол: база — палуба «Infirmary», этажи — палубы на весь корабль.
+type deckSrc struct{ fakeSrc }
+
+func (deckSrc) MapByScene(scene string) (data.GameMap, bool) {
+	return data.GameMap{NormalizedName: "icebreaker", Name: "Ледокол", ScenePath: scene}, true
+}
+
+func (deckSrc) MapDef(string) (mapgeo.MapDef, bool) {
+	deck := func(name string, lo, hi float64) mapgeo.Layer {
+		return mapgeo.Layer{Name: name, SVGLayer: "tile:" + name, Extents: []mapgeo.Extent{{Height: [2]float64{lo, hi}}}}
+	}
+	base := deck("Infirmary", 18.92, 19.56)
+	return mapgeo.MapDef{Key: "icebreaker", SVGLayer: "tile:base", BaseFloor: &base,
+		Layers: []mapgeo.Layer{deck("Helipad", 19.57, 22.1), deck("Control Room", -10000, 3.5)}}, true
+}
+
+// Палубы в данных идут не по высоте; у каждой — один диапазон высот на весь корабль, так что
+// фронтенд упорядочит их по Level. База — палуба со своим именем и высотой.
+func TestViewDeckLevels(t *testing.T) {
+	c := New(deckSrc{})
+	c.OnLogEvent(gamelog.Event{Kind: gamelog.EvMap, At: at(19, 47, 26), Bundle: "maps/icebreaker.bundle"})
+	got := c.View().Layers
+	level := func(l LayerInfo) float64 {
+		if l.Level == nil {
+			t.Fatalf("нет высоты у %+v", l)
+		}
+		return *l.Level
+	}
+	if len(got) != 3 || got[0].ID != "tile:base" || got[0].Name != "Infirmary" || level(got[0]) != 18.92 ||
+		level(got[1]) != 19.57 || level(got[2]) != -10000 {
+		t.Errorf("этажи = %+v", got)
+	}
+	// у обычной карты этажи разных зданий на разной высоте — порядок по имени, высоты нет
+	c = New(fakeSrc{})
+	c.OnLogEvent(gamelog.Event{Kind: gamelog.EvMap, At: at(19, 47, 26), Bundle: "maps/shopping_mall.bundle"})
+	for _, l := range c.View().Layers {
+		if l.Level != nil {
+			t.Errorf("Развязка: высота у %+v", l)
+		}
+	}
+}
+
 // Фронтенд перебирает Markers: null вместо [] ломал отрисовку карты без меток.
 func TestViewWithoutMarkers(t *testing.T) {
 	c := New(fakeSrc{})

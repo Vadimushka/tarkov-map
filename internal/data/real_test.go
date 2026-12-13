@@ -21,7 +21,7 @@ func TestParseRealFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"customs", "factory", "ground-zero", "interchange", "lighthouse", "reserve", "shoreline", "streets-of-tarkov", "terminal", "woods"} {
+	for _, name := range []string{"customs", "factory", "ground-zero", "icebreaker", "interchange", "lighthouse", "reserve", "shoreline", "streets-of-tarkov", "terminal", "the-lab", "the-labyrinth", "woods"} {
 		if _, ok := defs[name]; !ok {
 			t.Errorf("нет SVG-карты %s", name)
 		}
@@ -30,9 +30,9 @@ func TestParseRealFiles(t *testing.T) {
 	if !ok || len(ic.Extracts) != 9 || len(ic.Transits) != 2 {
 		t.Errorf("Развязка: ok=%v выходов=%d переходов=%d", ok, len(ic.Extracts), len(ic.Transits))
 	}
-	// числа — по данным PvE от 31.10.2026; новый снимок — сверить и поправить
-	if len(ic.Containers) != 823 || len(ic.Loose) != 492 || len(ic.Locks) != 15 || len(ic.Hazards) != 25 ||
-		len(ic.Switches) != 6 || len(ic.Weapons) != 2 || len(ic.Bosses) != 1 {
+	// числа — по данным PvE от 13.12.2026; новый снимок — сверить и поправить
+	if len(ic.Containers) != 823 || len(ic.Loose) != 588 || len(ic.Locks) != 15 || len(ic.Hazards) != 25 ||
+		len(ic.Switches) != 6 || len(ic.Weapons) != 2 || len(ic.Bosses) != 2 {
 		t.Errorf("метки Развязки: контейнеров %d, лута %d, замков %d, зон %d, рубильников %d, пулемётов %d, боссов %d",
 			len(ic.Containers), len(ic.Loose), len(ic.Locks), len(ic.Hazards), len(ic.Switches), len(ic.Weapons), len(ic.Bosses))
 	}

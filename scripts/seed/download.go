@@ -21,6 +21,8 @@ type downloader struct {
 	jsonBase, mapsJSON string
 	svgBase            string // "" — брать svgPath из maps.json как есть
 	svgFallback        string
+	assetsBase         string // "" — брать tilePath из maps.json как есть
+	tileMaxSide        int    // сторона склейки тайлов в точках
 	client             *http.Client
 }
 
@@ -29,6 +31,7 @@ func newDownloader(client *http.Client) *downloader {
 		jsonBase:    "https://json.tarkov.dev",
 		mapsJSON:    "https://raw.githubusercontent.com/the-hideout/tarkov-dev/HEAD/src/data/maps.json",
 		svgFallback: "https://raw.githubusercontent.com/the-hideout/tarkov-dev-svg-maps/HEAD",
+		tileMaxSide: tileMaxSide,
 		client:      client,
 	}
 }
@@ -45,8 +48,11 @@ func (d *downloader) mode(dir, mode string) error {
 	return nil
 }
 
-// svg скачивает SVG-карту: основной адрес, затем запасной.
+// svg скачивает SVG-карту: основной адрес, затем запасной. Карту без SVG склеивает из тайлов.
 func (d *downloader) svg(dir string, def mapgeo.MapDef) error {
+	if def.SVGPath == "" {
+		return d.tileMap(dir, def)
+	}
 	dst := filepath.Join(dir, filepath.FromSlash(data.SVGName(def)))
 	primary := def.SVGPath
 	if d.svgBase != "" {

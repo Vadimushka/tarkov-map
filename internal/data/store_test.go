@@ -1,11 +1,12 @@
 package data
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"os"
-	"path"
+	"slices"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -131,9 +132,73 @@ func TestMapDef(t *testing.T) {
 	if f, ok := s.MapDef("night-factory"); !ok || f.Key != "factory" {
 		t.Errorf("night-factory → %q %v", f.Key, ok)
 	}
-	if _, ok := s.MapDef("the-lab"); ok {
-		t.Error("the-lab не должна поддерживаться")
+}
+
+// Лаборатория у tarkov.dev только тайлами: карта есть, её SVG собирает из тайлов scripts/seed.
+// Этажи — свои тайлы, базовый слой и этажи — группы этого SVG.
+func TestTileMapDef(t *testing.T) {
+	s := loaded(t)
+	d, ok := s.MapDef("the-lab")
+	if !ok {
+		t.Fatal("нет MapDef Лаборатории")
 	}
+	const tiles = "https://assets.tarkov.dev/maps/labs_v4/"
+	if d.TilePath != tiles+"1st/{z}/{x}/{y}.png" || d.TileSize != 175 || d.MinZoom != 2 || d.MaxZoom != 6 || d.SVGLayer != "tile:base" {
+		t.Errorf("тайлы = %q %d %d…%d, база %q", d.TilePath, d.TileSize, d.MinZoom, d.MaxZoom, d.SVGLayer)
+	}
+	if len(d.Layers) != 2 || d.Layers[0].SVGLayer != "tile:Second Level" || d.Layers[0].TilePath != tiles+"2nd/{z}/{x}/{y}.png" ||
+		d.Layers[1].TilePath != tiles+"technical/{z}/{x}/{y}.png" {
+		t.Errorf("этажи = %+v", d.Layers)
+	}
+	if got := SVGName(d); got != "svg/the-lab.svg" {
+		t.Errorf("SVGName = %q", got)
+	}
+	for variant, base := range map[string]string{"the-lab-dark": "the-lab", "infected-lab": "the-lab", "infected-factory": "factory"} {
+		if v, ok := s.MapDef(variant); !ok || v.Key != base {
+			t.Errorf("%s → %q %v", variant, v.Key, ok)
+		}
+	}
+}
+
+// У Ледокола база — тайлы палубы «Infirmary», и этаж «Infirmary» с теми же тайлами — та же
+// картинка. Такой этаж и есть база: в списке этажей не дублируется, его высоты — базе.
+func TestTileLayerSameAsBase(t *testing.T) {
+	var raw rawDef
+	const deck = "https://assets.tarkov.dev/maps/icebreaker/06_infirmary/{z}/{x}/{y}.png"
+	err := json.Unmarshal([]byte(`{"key": "icebreaker", "projection": "interactive", "transform": [1, 0, 1, 0],
+		"tilePath": "`+deck+`", "layers": [
+			{"name": "Infirmary", "tilePath": "`+deck+`", "extents": [{"height": [18.92, 19.56]}]},
+			{"name": "Helipad", "tilePath": "https://assets.tarkov.dev/maps/icebreaker/07_helipad/{z}/{x}/{y}.png", "extents": [{"height": [19.57, 22.1]}]}]}`), &raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := toDef(raw)
+	if len(d.Layers) != 1 || d.Layers[0].Name != "Helipad" {
+		t.Errorf("этажи = %+v", d.Layers)
+	}
+	if got := mapgeo.LayerOf(d, mapgeo.Vec3{Y: 19}); got != "tile:base" {
+		t.Errorf("высота палубы-базы → %q", got)
+	}
+	// имя и высоты палубы остаются у базы: в списке этажей она «Лазарет» на своей высоте
+	if d.BaseFloor == nil || d.BaseFloor.Name != "Infirmary" || len(d.BaseFloor.Extents) != 1 {
+		t.Errorf("палуба базы = %+v", d.BaseFloor)
+	}
+}
+
+// withoutMap — снимок, в maps.json которого нет карты normalizedName.
+func withoutMap(t *testing.T, src fstest.MapFS, normalizedName string) fstest.MapFS {
+	t.Helper()
+	var groups []map[string]any
+	if err := json.Unmarshal(src["maps.json"].Data, &groups); err != nil {
+		t.Fatal(err)
+	}
+	groups = slices.DeleteFunc(groups, func(g map[string]any) bool { return g["normalizedName"] == normalizedName })
+	b, err := json.Marshal(groups)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src["maps.json"] = &fstest.MapFile{Data: b, ModTime: snapshotAt}
+	return src
 }
 
 // Режима нет в снимке или снимка нет вовсе — ErrNoData, а не паника.
@@ -189,23 +254,35 @@ func TestSVGName(t *testing.T) {
 	if got := SVGName(mapgeo.MapDef{SVGPath: "https://assets.tarkov.dev/maps/svg/Interchange.svg"}); got != "svg/Interchange.svg" {
 		t.Errorf("SVGName = %q", got)
 	}
-}
-
-// Список для ручного выбора: только карты, которые можно показать (есть SVG).
-func TestMapsListsOnlySupported(t *testing.T) {
-	s := loaded(t)
-	got := s.Maps()
-	want := []MapRef{{Scene: "maps/shopping_mall.bundle", ID: "interchange", Name: "Развязка"}}
-	if len(got) != len(want) || got[0] != want[0] {
-		t.Errorf("Maps() = %+v, want %+v — у Лаборатории нет SVG", got, want)
+	if got := SVGName(mapgeo.MapDef{Key: "the-labyrinth", TilePath: "https://assets.tarkov.dev/maps/labyrinth/main/{z}/{x}/{y}.png"}); got != "svg/the-labyrinth.svg" {
+		t.Errorf("SVGName карты из тайлов = %q", got)
 	}
 }
 
+// Список для ручного выбора: только карты, которые можно показать (есть SVG или тайлы).
+func TestMapsListsOnlySupported(t *testing.T) {
+	got := loaded(t).Maps()
+	want := []MapRef{{Scene: "maps/laboratory_preset.bundle", ID: "the-lab", Name: "Лаборатория"}, {Scene: "maps/shopping_mall.bundle", ID: "interchange", Name: "Развязка"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("Maps() = %+v, want %+v", got, want)
+	}
+	s := NewStore(withoutMap(t, snapshot(t), "the-lab"))
+	if err := s.Load("pve"); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Maps(); len(got) != 1 || got[0].ID != "interchange" {
+		t.Errorf("Maps() без карты Лаборатории = %+v", got)
+	}
+}
+
+// SVGDefs — что собрать в снимок: скачать SVG или склеить из тайлов, каждую карту один раз.
 func TestSVGDefs(t *testing.T) {
-	s := loaded(t)
-	defs := s.SVGDefs()
-	if len(defs) != 2 || path.Base(defs[0].SVGPath) != "Factory.svg" || path.Base(defs[1].SVGPath) != "Interchange.svg" {
-		t.Errorf("SVGDefs = %+v, want Factory.svg и Interchange.svg", defs)
+	var got []string
+	for _, d := range loaded(t).SVGDefs() {
+		got = append(got, SVGName(d))
+	}
+	if want := []string{"svg/Factory.svg", "svg/Interchange.svg", "svg/the-lab.svg"}; !slices.Equal(got, want) {
+		t.Errorf("SVGDefs = %v, want %v", got, want)
 	}
 }
 

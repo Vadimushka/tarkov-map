@@ -28,9 +28,20 @@
     const m = /^(\d+)(st|nd|rd|th) Floor$/i.exec(name);
     if (m) return `${m[1]}-й этаж`;
     if (/^Underground/i.test(name)) return "Подземный уровень";
-    const known = { Basement: "Подвал", Bunkers: "Бункеры", Garage: "Гараж", Tunnels: "Тоннели" };
-    return known[name] || name;
+    return FLOOR_NAMES[name] || name;
   }
+  // этажи по названиям tarkov.dev; Лаборатория и палубы Ледокола — только тайлами
+  const FLOOR_NAMES = {
+    Basement: "Подвал", Bunkers: "Бункеры", Garage: "Гараж", Tunnels: "Тоннели",
+    "Second Level": "Второй уровень", Technical: "Технический уровень",
+    Helipad: "Вертолётная площадка", "Gym/Canteen": "Спортзал и столовая",
+    "Accommodation (lower)": "Жилая палуба, низ", "Accommodation (mid)": "Жилая палуба, середина",
+    "Accommodation (upper)": "Жилая палуба, верх", "Officers' Deck": "Офицерская палуба",
+    "Stairs (blocked)": "Лестница (закрыта)", Bridge: "Мостик", "Bridge Roof": "Крыша мостика",
+    "Control Room": "Пункт управления", "Engine Room": "Машинное отделение",
+    "Engine Room (upper)": "Машинное отделение, верх", "Fuel Pumps (lower)": "Топливные насосы, низ",
+    "Fuel Pumps": "Топливные насосы", "Storage/Security": "Склад и охрана", Infirmary: "Лазарет",
+  };
 
   // --- сторона и фильтр ---
   function applySide() {
@@ -73,7 +84,9 @@
     const box = $("#floors");
     box.replaceChildren();
     $("#floors").hidden = layers.length < 2;
-    for (const l of layers) {
+    // палубы Ледокола — сверху вниз, как кнопки лифта; этажи остальных карт — как в данных
+    const list = layers.every((l) => l.Level != null) ? [...layers].sort((a, b) => b.Level - a.Level) : layers;
+    for (const l of list) {
       const lab = document.createElement("label");
       const r = document.createElement("input");
       r.type = "radio";

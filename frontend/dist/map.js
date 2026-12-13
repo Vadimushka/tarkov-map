@@ -614,7 +614,8 @@ window.TMap = (() => {
     }
     baseLayer = layers.length ? layers[0].ID : "";
     layerIds = new Set(layers.slice(1).map((l) => l.ID));
-    floorOrder = layers.map((l, i) => ({ id: l.ID, lv: i ? floorLevel(l.Name) : 1, i }))
+    const byLevel = layers.every((l) => l.Level != null); // палубы Ледокола — по высоте
+    floorOrder = layers.map((l, i) => ({ id: l.ID, lv: byLevel ? l.Level : i ? floorLevel(l.Name) : 1, i }))
       .sort((a, b) => a.lv - b.lv || a.i - b.i).map((x) => x.id);
     floor = baseLayer;
     markers = [];

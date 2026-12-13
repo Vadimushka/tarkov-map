@@ -13,13 +13,16 @@ type Extent struct {
 	Bounds [][2][2]float64
 }
 
-// Layer — этаж карты; SVGLayer — id верхнеуровневой группы в SVG.
+// Layer — этаж карты; SVGLayer — id верхнеуровневой группы в SVG; TilePath — тайлы этажа
+// (адрес с {z}/{x}/{y}), если у карты нет своей SVG.
 type Layer struct {
 	Name, SVGLayer string
+	TilePath       string
 	Extents        []Extent
 }
 
-// MapDef — параметры карты из maps.json tarkov.dev.
+// MapDef — параметры карты из maps.json tarkov.dev. У карты без SVG (Лаборатория) есть только
+// тайлы TilePath: SVG из них склеивает scripts/seed, растянута она на Bounds.
 type MapDef struct {
 	Key                string
 	Transform          []float64 // [sx, mx, sy, my]; пусто = [1, 0, 1, 0]
@@ -27,7 +30,11 @@ type MapDef struct {
 	Bounds             [2][2]float64
 	SVGBounds          *[2][2]float64
 	SVGPath, SVGLayer  string
+	TilePath           string
+	TileSize           int // сторона тайла в координатах карты на его масштабе (Leaflet tileSize)
+	MinZoom, MaxZoom   int
 	Layers             []Layer
+	BaseFloor          *Layer // этаж из данных с тайлами базы (палуба Ледокола): имя и высоты базового слоя
 }
 
 // Rect — прямоугольник в координатах карты.

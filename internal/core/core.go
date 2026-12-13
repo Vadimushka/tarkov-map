@@ -45,8 +45,13 @@ type Marker struct {
 	Dist          int          // extract, transit: метры по горизонтали от последнего скрина идущего рейда; -1 — неизвестно
 }
 
-// LayerInfo — этаж; первым идёт базовый слой с пустым Name.
-type LayerInfo struct{ ID, Name string }
+// LayerInfo — этаж; первым идёт базовый слой с пустым Name (у палубы-базы Ледокола — с её
+// именем). Level — нижняя высота этажа, если этажи карты идут по высоте на всю карту (палубы
+// Ледокола), иначе nil: у этажей разных зданий высоты разные, фронтенд упорядочит их по имени.
+type LayerInfo struct {
+	ID, Name string
+	Level    *float64
+}
 
 type MapView struct {
 	MapID, Name string
@@ -207,6 +212,18 @@ func (c *Core) Snapshot() Snapshot {
 	return s
 }
 
+// lowest — нижняя высота этажа; nil, если высот нет.
+func lowest(ext []mapgeo.Extent) *float64 {
+	if len(ext) == 0 {
+		return nil
+	}
+	lo := ext[0].Height[0]
+	for _, e := range ext[1:] {
+		lo = min(lo, e.Height[0])
+	}
+	return &lo
+}
+
 func (c *Core) View() MapView {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -219,9 +236,17 @@ func (c *Core) View() MapView {
 	}
 	d := m.def
 	v.Rect = mapgeo.ImageRect(d)
-	v.Layers = append(v.Layers, LayerInfo{ID: d.SVGLayer})
+	base := LayerInfo{ID: d.SVGLayer}
+	if d.BaseFloor != nil {
+		base.Name, base.Level = d.BaseFloor.Name, lowest(d.BaseFloor.Extents)
+	}
+	v.Layers = append(v.Layers, base)
 	for _, l := range d.Layers {
-		v.Layers = append(v.Layers, LayerInfo{ID: l.SVGLayer, Name: l.Name})
+		li := LayerInfo{ID: l.SVGLayer, Name: l.Name}
+		if d.BaseFloor != nil {
+			li.Level = lowest(l.Extents)
+		}
+		v.Layers = append(v.Layers, li)
 	}
 	own := m.scene == c.game.scene // маршрут рейда — только на карте рейда
 	dist := func(p mapgeo.Vec3) int {

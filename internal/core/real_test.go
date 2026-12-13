@@ -33,6 +33,9 @@ func TestDumpRealContent(t *testing.T) {
 		"maps/shoreline_preset.bundle":   "shoreline",
 		"maps/woods_preset.bundle":       "woods",   // остановки БТР
 		"maps/rezerv_base_preset.bundle": "reserve", // рубильники со связями
+		"maps/laboratory_preset.bundle":  "the-lab", // карты из тайлов
+		"maps/labyrinth_preset.bundle":   "the-labyrinth",
+		"maps/icebreaker.bundle":         "icebreaker",
 	} {
 		c := New(store)
 		c.OnLogEvent(gamelog.Event{Kind: gamelog.EvMap, Bundle: scene})

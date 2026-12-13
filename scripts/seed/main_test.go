@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Vadimushka/tarkov-map/internal/data"
@@ -32,6 +33,16 @@ func fakeTarkovDev(t *testing.T, bodies map[string]string) *downloader {
 		"/regular/tasks_ru":   "pve_tasks_ru.json",
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/tiles/") {
+			for prefix, b := range bodies { // "" по началу пути — нет всех тайлов слоя
+				if b == "" && strings.HasPrefix(r.URL.Path, prefix) {
+					http.NotFound(w, r)
+					return
+				}
+			}
+			serveTile(w, r)
+			return
+		}
 		if b, ok := bodies[r.URL.Path]; ok && b != "" {
 			w.Write([]byte(b))
 			return
@@ -50,8 +61,12 @@ func fakeTarkovDev(t *testing.T, bodies map[string]string) *downloader {
 	return &downloader{
 		jsonBase: srv.URL, mapsJSON: srv.URL + "/maps.json",
 		svgBase: srv.URL + "/svg", svgFallback: srv.URL + "/fb", client: srv.Client(),
+		assetsBase: srv.URL + "/tiles", tileMaxSide: testTileMaxSide,
 	}
 }
+
+// testTileMaxSide — склейка в тестах мелкая: тайлов меньше, тесты быстрее.
+const testTileMaxSide = 1024
 
 func TestRunBuildsSnapshot(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "data.zip")
@@ -103,6 +118,9 @@ func TestRunRejectsBrokenFiles(t *testing.T) {
 		"SVG — не SVG":    {"/fb/Factory.svg": "<html>502 Bad Gateway</html>"},
 		"пустые задания":  {"/pve/tasks": `{"errors": ["rate limit"]}`},
 		"нет заданий":     {"/regular/tasks": ""},
+		// карта без картинки была бы в списке, но пустая
+		"нет тайлов Лаборатории":       {"/tiles/labs_v4/1st/": ""},
+		"нет тайлов этажа Лаборатории": {"/tiles/labs_v4/technical/": ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "data.zip")

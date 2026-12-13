@@ -178,5 +178,74 @@
         ]
       }
     ]
+  },
+  {
+    "normalizedName": "the-lab",
+    "maps": [
+      {
+        "key": "the-lab",
+        "altMaps": [
+          "the-lab-dark"
+        ],
+        "projection": "interactive",
+        "tileSize": 175,
+        "minZoom": 2,
+        "maxZoom": 6,
+        "transform": [
+          0.575,
+          281.2,
+          0.575,
+          193.7
+        ],
+        "coordinateRotation": 270,
+        "bounds": [
+          [
+            -80,
+            -477
+          ],
+          [
+            -287,
+            -193
+          ]
+        ],
+        "tilePath": "https://assets.tarkov.dev/maps/labs_v4/1st/{z}/{x}/{y}.png",
+        "heightRange": [
+          -0.9,
+          3
+        ],
+        "layers": [
+          {
+            "name": "Second Level",
+            "tilePath": "https://assets.tarkov.dev/maps/labs_v4/2nd/{z}/{x}/{y}.png",
+            "show": false,
+            "extents": [
+              {
+                "height": [
+                  3,
+                  10000
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Technical",
+            "tilePath": "https://assets.tarkov.dev/maps/labs_v4/technical/{z}/{x}/{y}.png",
+            "show": false,
+            "extents": [
+              {
+                "height": [
+                  -10000,
+                  -0.9
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "labs-2d",
+        "projection": "2D"
+      }
+    ]
   }
 ]
